@@ -152,10 +152,17 @@ export function InterviewProvider({ children }) {
   const [state, dispatch] = useReducer(reducer, INITIAL_STATE);
   const pollRef = useRef(null);
   const pollCountRef = useRef(0);
+  const reportPollRef = useRef(null);
 
   // ── Cleanup polling on unmount ─────────────────────────────────────────────
   useEffect(() => {
-    return () => stopPolling();
+    return () => {
+      stopPolling();
+      if (reportPollRef.current) {
+        clearInterval(reportPollRef.current);
+        reportPollRef.current = null;
+      }
+    };
   }, []);
 
   function stopPolling() {
@@ -673,23 +680,32 @@ export function InterviewProvider({ children }) {
   // BrowserRouter (in App.jsx above AppRouter).
   async function triggerReportGeneration(sessionId) {
     function startReportPolling(sid) {
+      // Clear any existing report poll before starting a new one — prevents
+      // multiple concurrent intervals on rapid retry clicks.
+      if (reportPollRef.current) {
+        clearInterval(reportPollRef.current);
+        reportPollRef.current = null;
+      }
       let attempts = 0;
-      const reportPollInterval = setInterval(async () => {
+      reportPollRef.current = setInterval(async () => {
         attempts++;
         if (attempts > 15) {
-          clearInterval(reportPollInterval);
+          clearInterval(reportPollRef.current);
+          reportPollRef.current = null;
           dispatch({ type: "SET_ERROR", payload: { code: "REPORT_GENERATION_FAILED", message: "Report is taking longer than expected." } });
           return;
         }
         try {
           const r = await getReport(sid);
           if (r?.status === "ready" || r?.overallScore !== undefined) {
-            clearInterval(reportPollInterval);
+            clearInterval(reportPollRef.current);
+            reportPollRef.current = null;
             dispatch({ type: "SET_REPORT", payload: r });
             dispatch({ type: "SET_REPORT_SESSION_ID", payload: sid });
             dispatch({ type: "SET_STATE", payload: "report_ready" });
           } else if (r?.status === "failed") {
-            clearInterval(reportPollInterval);
+            clearInterval(reportPollRef.current);
+            reportPollRef.current = null;
             dispatch({ type: "SET_ERROR", payload: {
               code: "REPORT_GENERATION_FAILED",
               message: "Report generation failed. Your session data is saved — please try again."
@@ -899,7 +915,11 @@ export function InterviewProvider({ children }) {
     // Report retry
     retryReportGeneration: () => {
       const { session } = state;
-      if (session?.id) triggerReportGeneration(session.id);
+      if (session?.id) {
+        dispatch({ type: "SET_ERROR", payload: null });
+        dispatch({ type: "SET_STATE", payload: "completing" });
+        triggerReportGeneration(session.id);
+      }
     },
   };
 
