@@ -10,7 +10,7 @@
  */
 "use strict";
 
-const { AI_PROVIDER, AI_MAX_RETRIES, AI_TIMEOUT_MS, AI_EVAL_MODELS } = require("../../config/env");
+const { AI_PROVIDER, AI_MAX_RETRIES, AI_TIMEOUT_MS, AI_EVAL_MODELS, AI_REPORT_MODELS } = require("../../config/env");
 const { buildResumeAnalysisPrompt } = require("./prompts/resume/analyzeResume");
 const { buildQuestionGenerationPrompt, parseQuestionGenerationResponse } = require("./prompts/interview/question/generateQuestion");
 const { buildEvaluationPrompt, parseEvaluationResponse } = require("./prompts/interview/evaluation/evaluateAnswer");
@@ -301,9 +301,19 @@ async function generateFinalReport(ctx) {
   const adapter = getAdapter();
   const { systemPrompt, userPrompt } = buildFinalReportPrompt(ctx);
 
+  if (AI_REPORT_MODELS.length > 0) {
+    return withEvalModelFallback(async (model) => {
+      const raw = await adapter.generate(systemPrompt, userPrompt, {
+        maxTokens: 4096, temperature: 0.2, model,
+      });
+      return parseFinalReportResponse(raw);
+    }, AI_REPORT_MODELS);
+  }
+
+  // AI_REPORT_MODELS not configured — use withRetry with the default model
   return withRetry(async () => {
     const raw = await adapter.generate(systemPrompt, userPrompt, {
-      maxTokens:   2000,
+      maxTokens:   4096,
       temperature: 0.2,
     });
     return parseFinalReportResponse(raw);

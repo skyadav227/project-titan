@@ -65,6 +65,13 @@ module.exports = {
       .map(s => s.trim())
       .filter(s => s.length > 0 && !seen.has(s) && seen.add(s));
   })(),
+  AI_REPORT_MODELS: (() => {
+    const raw = process.env.AI_REPORT_MODELS || "";
+    const seen = new Set();
+    return raw.split(",")
+      .map(s => s.trim())
+      .filter(s => s.length > 0 && !seen.has(s) && seen.add(s));
+  })(),
   CHECKPOINT_REEVAL_LIMIT: parseInt(process.env.CHECKPOINT_REEVAL_LIMIT, 10) || 2,
   AI_TIMEOUT_MS: parseInt(process.env.AI_TIMEOUT_MS, 10) || 30000,
 

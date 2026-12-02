@@ -2054,7 +2054,12 @@ async function generateReport(sessionId, userId) {
           "finalReport.generationStartedAt": null,
         }
       }
-    ).catch(() => {});
+    ).catch((cleanupErr) => {
+      console.error(
+        "[generateReport] Cleanup updateOne failed — finalReport.status may remain 'generating'.",
+        "Session:", sessionId, "Error:", cleanupErr.message
+      );
+    });
 
     if (err.code === "REPORT_GENERATION_LEASE_LOST") throw err;
 
